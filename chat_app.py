@@ -1,7 +1,8 @@
 
+import traceback
 import streamlit as st
 from modules.chatbot import procesar_mensaje_ia
-
+import logging
 from modules.customers import listar_clientes
 from modules.session_manager import (
     inicializar_sesion,
@@ -9,6 +10,13 @@ from modules.session_manager import (
     cerrar_sesion,
     cliente_autenticado
 )
+
+logging.basicConfig(
+    level=logging.ERROR,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+logger = logging.getLogger("AquaIA")
 
 
 st.set_page_config(
@@ -92,6 +100,7 @@ for mensaje in st.session_state.mensajes:
         st.write(mensaje["content"])
 
 
+
 # ----------------------------------------
 # ENTRADA DEL CLIENTE
 # ----------------------------------------
@@ -100,40 +109,52 @@ pregunta = st.chat_input(
     "Escribe tu pregunta..."
 )
 
-if pregunta:
+# Solo procesamos mensajes que realmente
+# fueron enviados por el cliente.
+if pregunta is not None and pregunta.strip():
 
-    # Guardar mensaje del cliente
-    st.session_state.mensajes.append(
-        {
-            "role": "user",
-            "content": pregunta
-        }
-    )
+    # Guardar mensaje del cliente.
+    st.session_state.mensajes.append({
+        "role": "user",
+        "content": pregunta
+    })
 
     with st.chat_message("user"):
         st.write(pregunta)
 
-    # Consultar los módulos de AquaIA
+    # Procesar mediante AquaIA.
     try:
         respuesta = procesar_mensaje_ia(
             texto=pregunta,
             cliente_id=st.session_state.cliente_id,
             estado=st.session_state.solicitud_pendiente,
             contexto=st.session_state.contexto_ia
-    )
+        )
 
-    except Exception:
+    except Exception as error:
+
+        # Diagnóstico temporal del prototipo.
+        import traceback
+
+        print(
+            "Error de AquaIA:",
+            type(error).__name__
+        )
+
+        traceback.print_exc()
+
         respuesta = (
-            "No pude procesar tu consulta con IA "
-            "en este momento. Inténtalo nuevamente."
-    )
+            "Disculpa, tuve un inconveniente técnico. "
+            "💧 No quiero entregarte información "
+            "incorrecta. Inténtalo nuevamente."
+        )
 
-    st.session_state.mensajes.append(
-        {
-            "role": "assistant",
-            "content": respuesta
-        }
-    )
+    # Guardar respuesta del asistente.
+    st.session_state.mensajes.append({
+        "role": "assistant",
+        "content": respuesta
+    })
 
+    # Mostrar respuesta.
     with st.chat_message("assistant"):
-        st.write(respuesta)
+        st.markdown(respuesta)

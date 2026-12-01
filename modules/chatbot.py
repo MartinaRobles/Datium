@@ -38,14 +38,32 @@ from modules.consumption import (
 from modules.complaints import registrar_solicitud
 
 
+
 def normalizar(texto):
+    """
+    Normaliza un mensaje recibido por AquaIA.
+
+    Evita errores cuando llega un valor vacío
+    o un dato que no es texto.
+    """
+
+    if texto is None:
+        return ""
+
+    if not isinstance(texto, str):
+        return ""
+
     texto = texto.lower().strip()
+
     return "".join(
-        caracter for caracter in unicodedata.normalize(
-            "NFD", texto
+        caracter
+        for caracter in unicodedata.normalize(
+            "NFD",
+            texto
         )
         if unicodedata.category(caracter) != "Mn"
     )
+
 
 
 def pesos(monto):
@@ -818,11 +836,28 @@ def procesar_mensaje_ia(
             "o consultar otro tipo de información?"
         )
 
-    # La IA identifica la intención.
-    categoria = interpretar_pregunta(
-        pregunta,
-        contexto.get("ultimo_tema")
-    )
+    
+    # ---------------------------------------
+    # CLASIFICACIÓN CON RESPALDO LOCAL
+    # ---------------------------------------
+
+    try:
+        categoria = interpretar_pregunta(
+            pregunta,
+            contexto.get("ultimo_tema")
+        )
+
+    except Exception as error:
+
+        # No guardamos la pregunta ni datos del cliente.
+        print(
+            "AquaIA - Clasificador no disponible:",
+            type(error).__name__
+        )
+
+        # Activamos reglas locales.
+        categoria = clasificar_sin_ia(pregunta)
+
 
     # Esta pista permite continuar una conversación
     # cuando el cliente hace una pregunta breve.
@@ -898,4 +933,58 @@ def procesar_mensaje_ia(
         "Puedo ayudarte con facturación, consumo "
         "de agua y solicitudes."
     )
+
+
+def clasificar_sin_ia(texto):
+    """
+    Clasificación básica de respaldo.
+
+    Se utiliza cuando el servicio de IA
+    no está disponible.
+    """
+
+    pregunta = normalizar(texto)
+
+    if any(p in pregunta for p in [
+        "reportar",
+        "registrar reclamo",
+        "hacer un reclamo",
+        "crear solicitud"
+    ]):
+        return "registrar_solicitud"
+
+    if any(p in pregunta for p in [
+        "mis solicitudes",
+        "mis reclamos",
+        "estado de mi solicitud",
+        "estado de mi reclamo"
+    ]):
+        return "solicitudes"
+
+    if any(p in pregunta for p in [
+        "deuda",
+        "debo",
+        "factura",
+        "boleta",
+        "vencimiento",
+        "cuanto pagar"
+    ]):
+        return "facturacion"
+
+    if any(p in pregunta for p in [
+        "consumo",
+        "consumi",
+        "litros",
+        "medidor"
+    ]):
+        return "consumo"
+
+    if pregunta in [
+        "hola",
+        "buenas",
+        "buenos dias"
+    ]:
+        return "saludo"
+
+    return "otro"
 
