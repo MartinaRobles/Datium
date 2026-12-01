@@ -1,6 +1,9 @@
 
 from modules.recommendations import recomendar_siguiente_paso
 from modules.variation_analysis import responder_variacion
+from modules.tracking_conversation import (
+    procesar_consulta_seguimiento
+)
 from modules.conversation_followup import (
     procesar_seguimiento
 )
@@ -385,6 +388,20 @@ def procesar_mensaje_ia(
         return procesar_mensaje(
             texto, cliente_id, estado
         )
+
+    # ---------------------------------------
+    # SEGUIMIENTO DE SOLICITUDES
+    # ---------------------------------------
+
+    respuesta_tracking = procesar_consulta_seguimiento(
+        texto=texto,
+        cliente_id=cliente_id,
+        contexto=contexto
+    )
+
+    if respuesta_tracking is not None:
+        return respuesta_tracking
+
     
     # ---------------------------------------
     # RESPUESTAS A PROPUESTAS ANTERIORES

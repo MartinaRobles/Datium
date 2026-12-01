@@ -26,7 +26,8 @@ def inicializar_sesion():
         st.session_state.contexto_ia = {
             "ultimo_tema": None,
             "ultimo_periodo": None,
-            "oferta_pendiente": None
+            "oferta_pendiente": None,
+            "solicitud_consultada": None
         }
 
 
@@ -43,7 +44,8 @@ def iniciar_sesion(cliente):
     st.session_state.contexto_ia = {
         "ultimo_tema": None,
         "ultimo_periodo": None,
-        "oferta_pendiente": None
+        "oferta_pendiente": None,
+        "solicitud_consultada": None
     }
 
     st.session_state.mensajes = [
