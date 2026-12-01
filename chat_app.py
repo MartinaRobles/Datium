@@ -1,7 +1,9 @@
 
 import traceback
 import streamlit as st
-from modules.chatbot import procesar_mensaje_ia
+from modules.conversation_service import (
+    procesar_conversacion
+)
 import logging
 from modules.customers import listar_clientes
 from modules.session_manager import (
@@ -124,12 +126,14 @@ if pregunta is not None and pregunta.strip():
 
     # Procesar mediante AquaIA.
     try:
-        respuesta = procesar_mensaje_ia(
-            texto=pregunta,
-            cliente_id=st.session_state.cliente_id,
-            estado=st.session_state.solicitud_pendiente,
-            contexto=st.session_state.contexto_ia
+        
+        respuesta = procesar_conversacion(
+            mensaje=pregunta,
+        cliente_id=st.session_state.cliente_id,
+        estado_solicitud=st.session_state.solicitud_pendiente,
+        contexto=st.session_state.contexto_ia
         )
+
 
     except Exception as error:
 

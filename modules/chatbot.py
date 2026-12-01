@@ -1,4 +1,7 @@
 
+from modules.variation_analysis import (
+    responder_comparacion_consistente
+)
 from modules.recommendations import recomendar_siguiente_paso
 from modules.variation_analysis import responder_variacion
 from modules.tracking_conversation import (
@@ -670,7 +673,7 @@ def procesar_mensaje_ia(
             contexto["ultimo_tema"] = "consumo"
             contexto["ultimo_periodo"] = "mensual"
 
-            return responder_comparacion_historica(
+            return responder_comparacion_consistente(
                 cliente_id, "mes"
             )
 
@@ -700,7 +703,7 @@ def procesar_mensaje_ia(
         ]:
             contexto["ultimo_periodo"] = "mensual"
 
-            return responder_comparacion_historica(
+            return responder_comparacion_consistente(
                 cliente_id, "mes"
             )
 

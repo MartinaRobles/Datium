@@ -196,6 +196,42 @@ def responder_variacion(cliente_id, tipo="semana"):
 
     diferencia = datos["diferencia_diaria"]
 
+
+    # Aclarar la diferencia entre las dos métricas.
+    cambio_total = (
+        actual["litros"] - anterior["litros"]
+    )
+
+    if cambio_total > 0:
+        tendencia_total = "aumentó"
+    elif cambio_total < 0:
+        tendencia_total = "disminuyó"
+    else:
+        tendencia_total = "se mantuvo igual"
+
+    respuesta += (
+        "\n\n**Consumo total del período:** "
+        f"{formato_litros(anterior['litros'])} L "
+        "frente a "
+        f"{formato_litros(actual['litros'])} L. "
+        f"El total {tendencia_total}."
+    )
+
+    if (
+        (cambio_total > 0 and diferencia < 0)
+        or (cambio_total < 0 and diferencia > 0)
+    ):
+        respuesta += (
+            "\n\n**Aclaración importante:** "
+            "el consumo total y el promedio diario "
+            "cambiaron en direcciones diferentes. "
+            "Esto puede deberse a que los períodos "
+            "tienen distinta duración. "
+            "No significa que las mediciones "
+            "se contradigan."
+        )
+
+
     if diferencia > 0:
         respuesta += (
             "\nTu consumo promedio diario aumentó "
@@ -218,38 +254,83 @@ def responder_variacion(cliente_id, tipo="semana"):
             f"{datos['porcentaje']:+.1f}%."
         )
 
-    if datos["cambio_hora"] > 0:
+    
+    # ----------------------------------------
+    # EXPLICACIÓN SEGÚN LA TENDENCIA REAL
+    # ----------------------------------------
+
+    if diferencia > 0:
+
         respuesta += (
-            "\n\n**Horario destacado:** el mayor "
-            "aumento del promedio por franja horaria "
-            "se registró entre las "
-            f"{datos['hora_mayor_aumento']:02d}:00 "
-            "y la hora siguiente."
+            "\n\n**¿Qué podría explicar el aumento?**\n\n"
+            "Las mediciones muestran un mayor uso "
+            "promedio de agua, pero no permiten "
+            "determinar la causa exacta. "
+            "Podría relacionarse con cambios "
+            "en los hábitos de consumo."
         )
 
-    if (
-        datos["nocturno_actual"]
-        > datos["nocturno_anterior"]
-    ):
+        if datos["cambio_hora"] > 0:
+            hora = datos["hora_mayor_aumento"]
+
+            respuesta += (
+                "\n\nEl mayor aumento del promedio "
+                "por franja horaria ocurrió entre "
+                f"las {hora:02d}:00 y "
+                f"las {(hora + 1) % 24:02d}:00."
+            )
+
+        if (
+            datos["nocturno_actual"]
+            > datos["nocturno_anterior"]
+        ):
+            respuesta += (
+                "\n\nTambién se observa un aumento "
+                "del consumo promedio nocturno. "
+                "Podría ser útil revisar si existe "
+                "algún uso continuo de agua durante "
+                "la madrugada. Una posible fuga "
+                "es una hipótesis que requeriría "
+                "comprobación, no un diagnóstico."
+            )
+
+    elif diferencia < 0:
+
         respuesta += (
-            "\n\nTambién se observó un aumento "
-            "del consumo nocturno promedio."
+            "\n\n**¿Qué significa esta disminución?**\n\n"
+            "Tus mediciones indican un menor "
+            "consumo promedio diario en el "
+            "período reciente.\n\n"
+            "Esto podría relacionarse con "
+            "cambios en los hábitos de uso "
+            "o una menor utilización de agua. "
+            "No puedo confirmar la causa exacta "
+            "solamente con los registros.\n\n"
+            "Si quieres, podemos comparar otros "
+            "períodos para observar si esta "
+            "disminución se mantiene."
         )
 
+    else:
+
+        respuesta += (
+            "\n\n**Tu consumo promedio diario "
+            "se mantuvo estable.**\n\n"
+            "Los dos períodos tienen el mismo "
+            "promedio diario registrado. "
+            "Esto no significa necesariamente "
+            "que hayas consumido lo mismo "
+            "en cada hora."
+        )
+
+    # Advertencia sobre períodos separados.
     if anterior["fin"] != actual["inicio"]:
-        respuesta += (
-            "\n\nLos períodos comparados no son "
-            "consecutivos, porque se seleccionaron "
-            "los últimos con mediciones completas."
-        )
 
-    respuesta += (
-        "\n\nEstos resultados ayudan a identificar "
-        "cuándo cambió el consumo, pero no demuestran "
-        "la causa del cambio. Factores como un mayor "
-        "uso de agua o una posible fuga requieren "
-        "información adicional.\n\n"
-    )
+        respuesta += (
+            "\n\n**Nota:** los períodos comparados "
+            "no son consecutivos. Utilicé los "
+            "últimos períodos completos disponibles."
+        )
 
     return respuesta
 
@@ -264,3 +345,92 @@ if __name__ == "__main__":
             cliente_id,
             "semana"
         ))
+
+
+def responder_comparacion_consistente(
+    cliente_id,
+    tipo="mes"
+):
+    """
+    Utiliza un único análisis para informar
+    consumo total y promedio diario.
+
+    No confunde las tendencias de ambas métricas.
+    """
+
+    datos = analizar_variacion(cliente_id, tipo)
+
+    if not datos["disponible"]:
+        return datos["mensaje"]
+
+    actual = datos["actual"]
+    anterior = datos["anterior"]
+
+    from datetime import timedelta
+
+    fin_actual = actual["fin"] - timedelta(days=1)
+    fin_anterior = anterior["fin"] - timedelta(days=1)
+
+    total_actual = actual["litros"]
+    total_anterior = anterior["litros"]
+
+    promedio_actual = datos["promedio_actual"]
+    promedio_anterior = datos["promedio_anterior"]
+
+    def tendencia(nuevo, antiguo):
+        if nuevo > antiguo:
+            return "aumentó"
+        if nuevo < antiguo:
+            return "disminuyó"
+        return "se mantuvo igual"
+
+    tendencia_total = tendencia(
+        total_actual, total_anterior
+    )
+
+    tendencia_promedio = tendencia(
+        promedio_actual, promedio_anterior
+    )
+
+    respuesta = (
+        "¡Claro! 💧 Revisé tus últimos "
+        "dos períodos completos.\n\n"
+        f"**Período anterior:** "
+        f"{anterior['inicio']} al "
+        f"{fin_anterior}\n\n"
+        f"**Período reciente:** "
+        f"{actual['inicio']} al "
+        f"{fin_actual}\n\n"
+        "**Consumo total:**\n"
+        f"- Anterior: {formato_litros(total_anterior)} L\n"
+        f"- Reciente: {formato_litros(total_actual)} L\n"
+        f"- El total {tendencia_total}.\n\n"
+        "**Consumo promedio diario:**\n"
+        f"- Anterior: {formato_litros(promedio_anterior)} L/día\n"
+        f"- Reciente: {formato_litros(promedio_actual)} L/día\n"
+        f"- El promedio {tendencia_promedio}."
+    )
+
+    if tendencia_total != tendencia_promedio:
+        respuesta += (
+            "\n\n**Un detalle importante:** "
+            "el total y el promedio diario muestran "
+            "tendencias diferentes. Esto puede suceder "
+            "cuando los períodos tienen distinta "
+            "cantidad de días."
+        )
+
+    if anterior["fin"] != actual["inicio"]:
+        respuesta += (
+            "\n\nLos períodos no son consecutivos: "
+            "son los últimos completos disponibles."
+        )
+
+    respuesta += (
+        "\n\nLas mediciones muestran cómo cambió "
+        "tu consumo, pero no confirman la causa "
+        "de la variación."
+    )
+
+    return respuesta
+
