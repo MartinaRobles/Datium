@@ -102,7 +102,8 @@ def ejecutar_herramienta_unificada(
     argumentos,
     contexto,
     cliente_id,
-    consumption_provider=None
+    consumption_provider=None,
+    read_provider=None
 ):
     """
     Entrada unica para function calling.
@@ -157,7 +158,14 @@ def ejecutar_herramienta_unificada(
             "consultar_deuda",
             "consultar_ultimo_reclamo"
         ):
-            salida = ejecutar_herramienta_adicional(
+            
+            lector = (
+                read_provider
+                if read_provider is not None
+                else ejecutar_herramienta_adicional
+            )
+
+            salida = lector(
                 nombre=nombre,
                 argumentos="{}",
                 cliente_id=cliente_id

@@ -20,12 +20,14 @@ class MotorMulticanalSimulado:
     self,
     cliente_id,
     contexto=None,
-    consumption_provider=None
+    consumption_provider=None,
+    read_provider=None
     ):
 
         self.cliente_id = cliente_id
 
         self.consumption_provider = consumption_provider
+        self.read_provider = read_provider
 
         self.contexto = (
             contexto if contexto is not None
@@ -34,6 +36,10 @@ class MotorMulticanalSimulado:
 
         self.modelo = ModeloMultiturnoSimulado()
         self.historial = []
+
+        # Registro resumido para la demostración.
+        # Nunca guarda argumentos ni respuestas completas.
+        self.eventos_herramientas = []
 
         # Debe vincularse al cliente de prueba
         # antes de atender mensajes.
@@ -163,7 +169,47 @@ class MotorMulticanalSimulado:
                 cliente_id=self.cliente_id,
                 consumption_provider=(
                     self.consumption_provider
+                    ),
+                    read_provider=self.read_provider
+            )
+
+
+            # Guardar exclusivamente metadatos
+            # seguros de la ejecución.
+            try:
+                datos_resultado = json.loads(resultado)
+
+                fue_correcta = (
+                    isinstance(datos_resultado, dict)
+                    and datos_resultado.get("ok") is True
+                )
+
+            except (ValueError, TypeError):
+                fue_correcta = False
+
+            self.eventos_herramientas.append({
+                "herramienta": (
+                    nombre
+                    if isinstance(nombre, str)
+                    and nombre in (
+                        "consultar_deuda",
+                        "consultar_ultimo_reclamo",
+                        "consultar_comparacion_consumo",
+                        "preparar_borrador_reclamo",
+                        "consultar_borrador_reclamo"
                     )
+                    else "herramienta_no_autorizada"
+                ),
+                "resultado": (
+                    "correcto"
+                    if fue_correcta
+                    else "rechazado_o_error"
+                )
+            })
+
+            # Limitar la cantidad de eventos.
+            self.eventos_herramientas = (
+                self.eventos_herramientas[-20:]
             )
 
             entrada.append({
