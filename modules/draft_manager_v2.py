@@ -1,7 +1,11 @@
 
+from modules.request_state_v2 import (
+    puede_crear_solicitud
+)
 from modules.complaint_draft_v2 import (
     crear_borrador
 )
+
 
 
 def verificar_disponibilidad(
@@ -9,25 +13,23 @@ def verificar_disponibilidad(
     flujo_actual
 ):
     """
-    Comprueba si es posible preparar
-    un nuevo borrador.
-
-    No modifica datos ni sesiones.
+    Consulta el estado centralizado antes
+    de permitir un nuevo borrador.
     """
 
-    if borrador_actual is not None:
+    if not puede_crear_solicitud(
+        borrador_actual,
+        flujo_actual
+    ):
         raise ValueError(
-            "Ya existe un borrador en la interfaz. "
-            "Termina ese proceso antes de crear otro."
-        )
-
-    if flujo_actual is not None:
-        raise ValueError(
-            "Ya existe un reclamo conversacional "
-            "en curso. Termínalo antes de continuar."
+            "Ya existe una solicitud activa "
+            "o pendiente de resolución. "
+            "Termina ese proceso antes "
+            "de iniciar otro."
         )
 
     return True
+
 
 
 def preparar_borrador_compartido(

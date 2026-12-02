@@ -1,52 +1,71 @@
 
-from modules.draft_manager_v2 import (
-    preparar_borrador_compartido
-)
-from modules.fake_model_v2 import ModeloSimulado
-
-from modules.tool_cycle_v2 import (
-    CoordinadorHerramientas
-)
-
-from modules.draft_handoff_v2 import (
-    transferir_borrador_herramienta
-)
-from modules.local_complaint_flow_v2 import (
-    procesar_reclamo_local
-)
-from modules.secure_complaints_v2 import (
-    guardar_solicitud_segura
-)
-from modules.complaint_draft_v2 import (
-    TIPOS_PERMITIDOS,
-    crear_borrador,
-    confirmar_borrador,
-    cancelar_borrador
-)
 import json
+import logging
+
 import streamlit as st
 
+from modules.operation_recovery_v2 import (
+    recuperar_estado_operacion
+)
+from modules.session_security_v2 import (
+    validar_cliente_sesion,
+    ErrorSeguridadSesion
+)
 from modules.ai_tools_v2 import (
     ejecutar_herramienta_adicional
 )
 from modules.variation_analysis import (
     responder_comparacion_consistente
 )
+from modules.complaint_draft_v2 import (
+    TIPOS_PERMITIDOS,
+    confirmar_borrador,
+    cancelar_borrador
+)
+from modules.secure_complaints_v2 import (
+    guardar_solicitud_segura,
+    consultar_operacion
+)
+from modules.local_complaint_flow_v2 import (
+    procesar_reclamo_local
+)
+from modules.draft_manager_v2 import (
+    preparar_borrador_compartido
+)
+from modules.request_session_v2 import (
+    inicializar_estado_registro
+)
+from modules.request_state_v2 import (
+    obtener_estado_solicitud
+)
+from modules.fake_model_v2 import ModeloSimulado
+from modules.tool_cycle_v2 import CoordinadorHerramientas
+from modules.draft_handoff_v2 import (
+    transferir_borrador_herramienta
+)
 
+
+# ========================================
+# CONFIGURACIÓN
+# ========================================
 
 st.set_page_config(
     page_title="AquaIA v2 - Modo local",
     page_icon="💧"
 )
 
-# Solo datos ficticios.
-# NO es un inicio de sesión real.
+logger = logging.getLogger("AquaIA.v2")
+
+# Únicamente para pruebas ficticias.
+# No representa autenticación real.
 CLIENTE_DEMO_ID = 3
 
 
+# ========================================
+# SESIÓN Y MEMORIA
+# ========================================
+
 def iniciar_contexto():
-    if "v2_borrador" not in st.session_state:
-        st.session_state.v2_borrador = None
 
     if "v2_mensajes" not in st.session_state:
         st.session_state.v2_mensajes = [
@@ -54,10 +73,11 @@ def iniciar_contexto():
                 "role": "assistant",
                 "content": (
                     "¡Hola! Soy AquaIA v2. 💧\n\n"
-                    "Estamos utilizando un modo de "
-                    "prueba local sin costos de API. "
-                    "Puedes consultar facturación, "
-                    "consumos y solicitudes ficticias."
+                    "Estoy funcionando en modo local, "
+                    "sin llamadas a OpenAI.\n\n"
+                    "Puedes consultar facturas, "
+                    "consumos o solicitudes ficticias "
+                    "y registrar reclamos de prueba."
                 )
             }
         ]
@@ -66,8 +86,23 @@ def iniciar_contexto():
         st.session_state.v2_contexto = {
             "ultimo_tema": None,
             "solicitud_consultada": None,
-            "flujo_reclamo": None
+            "flujo_reclamo": None,
+            "borrador_interfaz": None
         }
+
+    # Compatibilidad con sesiones anteriores.
+    # No volvemos a crear la clave antigua.
+    borrador_anterior = st.session_state.get(
+        "v2_borrador"
+    )
+
+    inicializar_estado_registro(
+        contexto=st.session_state.v2_contexto,
+        borrador_anterior=borrador_anterior
+    )
+
+    # Se elimina solamente tras migrar.
+    st.session_state.pop("v2_borrador", None)
 
 
 def guardar_mensaje(rol, contenido):
@@ -77,13 +112,19 @@ def guardar_mensaje(rol, contenido):
     })
 
 
-def realizar_consulta(tema):
-    """
-    Ejecuta herramientas de lectura directamente
-    en Python, sin llamar a OpenAI.
-    """
+def contexto_actual():
+    return st.session_state.v2_contexto
 
-    st.session_state.v2_contexto["ultimo_tema"] = tema
+
+def borrador_actual():
+    return contexto_actual()["borrador_interfaz"]
+
+
+# ========================================
+# CONSULTAS DE SOLO LECTURA
+# ========================================
+
+def realizar_consulta(tema):
 
     try:
         if tema == "facturacion":
@@ -97,16 +138,16 @@ def realizar_consulta(tema):
             datos = json.loads(salida)
 
             if "error" in datos:
-                return "No pude consultar la deuda."
+                return "No pude verificar tu deuda."
 
             monto = datos["monto_pendiente_clp"]
 
             return (
-                "💧 **Facturación de prueba**\n\n"
+                "💧 **Facturación ficticia**\n\n"
                 f"Monto pendiente registrado: "
                 f"**${monto:,.0f} CLP**\n\n"
-                "Esta información corresponde "
-                "exclusivamente a datos ficticios."
+                "Esta información pertenece "
+                "a nuestra base de pruebas."
             )
 
         if tema == "solicitudes":
@@ -120,20 +161,22 @@ def realizar_consulta(tema):
             datos = json.loads(salida)
 
             if "error" in datos:
-                return "No pude consultar las solicitudes."
+                return (
+                    "No pude verificar las solicitudes."
+                )
 
             if not datos["encontrada"]:
                 return (
                     "No encontré solicitudes "
-                    "para este cliente de prueba."
+                    "para este cliente ficticio."
                 )
 
-            st.session_state.v2_contexto[
+            contexto_actual()[
                 "solicitud_consultada"
             ] = datos["numero"]
 
             return (
-                "💧 **Última solicitud registrada**\n\n"
+                "💧 **Última solicitud**\n\n"
                 f"**Número:** #{datos['numero']}\n\n"
                 f"**Tipo:** {datos['tipo']}\n\n"
                 f"**Estado:** {datos['estado']}\n\n"
@@ -149,105 +192,502 @@ def realizar_consulta(tema):
                 "mes"
             )
 
-        return (
-            "Selecciona facturación, consumos "
-            "o solicitudes para continuar."
+        return "Selecciona un tema de consulta."
+
+    except Exception as error:
+
+        logger.error(
+            "Error de consulta: %s",
+            type(error).__name__
         )
 
-    except Exception:
-        # No mostramos mensajes internos ni datos
-        # de SQLite al usuario.
         return (
-            "Tuve un inconveniente al consultar "
-            "los datos ficticios. "
-            "Intenta nuevamente."
+            "No pude verificar los datos "
+            "en este momento. 💧"
         )
 
 
 def consultar_y_guardar(tema, pregunta):
+
     guardar_mensaje("user", pregunta)
+
     respuesta = realizar_consulta(tema)
+
+    contexto_actual()["ultimo_tema"] = tema
+
     guardar_mensaje("assistant", respuesta)
 
 
-iniciar_contexto()
+# ========================================
+# REGISTRO SEGURO DEL FORMULARIO
+# ========================================
+
+def guardar_borrador_formulario(borrador):
+
+    try:
+        resultado = guardar_solicitud_segura(
+            cliente_id=CLIENTE_DEMO_ID,
+            borrador=borrador
+        )
+
+        numero = resultado["solicitud_id"]
+
+    except Exception as error:
+
+        logger.error(
+            "Error de registro: %s",
+            type(error).__name__
+        )
+
+        # Puede existir un registro confirmado
+        # aunque falle la respuesta de la app.
+        try:
+            operacion = consultar_operacion(
+                CLIENTE_DEMO_ID,
+                borrador["token"]
+            )
+
+        except Exception as verificacion_error:
+
+            logger.error(
+                "Error de verificación: %s",
+                type(verificacion_error).__name__
+            )
+
+            st.error(
+                "No pude verificar si la solicitud "
+                "se registró. Conservaremos el "
+                "borrador y su token para reintentar."
+            )
+            return
+
+        if operacion is None:
+
+            st.warning(
+                "No aparece un registro confirmado "
+                "para esta operación. Puedes "
+                "reintentar con el mismo borrador."
+            )
+            return
+
+        numero = operacion["solicitud_id"]
+
+        borrador["estado"] = "registrado"
+        borrador["solicitud_id"] = numero
+
+    # Tanto un guardado nuevo como uno recuperado
+    # utilizan el número real de SQLite.
+    contexto_actual()["ultimo_tema"] = "solicitudes"
+    contexto_actual()["solicitud_consultada"] = numero
+
+    guardar_mensaje(
+        "assistant",
+        (
+            "💧 **Solicitud registrada.**\n\n"
+            f"Tu número es **#{numero}**.\n\n"
+            "Este registro contiene datos ficticios."
+        )
+    )
+
+    st.rerun()
+
+
+# ========================================
+# CONTROL DE NUEVA CONVERSACIÓN
+# ========================================
+
+def reiniciar_conversacion():
+
+    estado = obtener_estado_solicitud(
+        borrador_interfaz=borrador_actual(),
+        flujo_chat=contexto_actual().get(
+            "flujo_reclamo"
+        )
+    )
+
+    if not estado["puede_reiniciar"]:
+
+        if estado["estado"] == "guardado_pendiente":
+            st.warning(
+                "Existe un registro pendiente "
+                "de verificación. Escribe "
+                "'verificar registro' en el chat."
+            )
+
+        elif estado["estado"] == "conflicto":
+            st.error(
+                "Se detectaron dos procesos activos. "
+                "No se borrará la información."
+            )
+
+        else:
+            st.warning(
+                "Hay una solicitud en preparación. "
+                "Termínala o cancélala antes "
+                "de reiniciar la conversación."
+            )
+
+        return
+
+    st.session_state.pop("v2_mensajes", None)
+    st.session_state.pop("v2_contexto", None)
+
+    st.rerun()
+
+
+# ========================================
+# HERRAMIENTA SIMULADA
+# ========================================
+
+def simular_preparacion():
+
+    flujo = contexto_actual().get("flujo_reclamo")
+
+    if borrador_actual() is not None:
+        st.warning(
+            "Ya existe un borrador en la interfaz."
+        )
+        return
+
+    if flujo is not None:
+        st.warning(
+            "Existe un reclamo conversacional "
+            "en curso."
+        )
+        return
+
+    try:
+        coordinador = CoordinadorHerramientas(
+            modelo=ModeloSimulado()
+        )
+
+        coordinador.procesar(
+            "Preparar reclamo ficticio "
+            "por baja presión."
+        )
+
+        nuevo = transferir_borrador_herramienta(
+            contexto_herramientas=coordinador.contexto,
+            borrador_interfaz=borrador_actual(),
+            flujo_conversacional=flujo
+        )
+
+        contexto_actual()["borrador_interfaz"] = nuevo
+
+        st.rerun()
+
+    except (ValueError, TypeError) as error:
+
+        logger.error(
+            "Error de simulación: %s",
+            type(error).__name__
+        )
+
+        st.error(
+            "No pude preparar el borrador "
+            "de demostración."
+        )
+
+
+# ========================================
+# INTERFAZ DEL FORMULARIO
+# ========================================
+
+def mostrar_formulario():
+
+    st.subheader("Registrar un problema")
+
+    st.caption(
+        "Datos ficticios · Sin utilizar OpenAI"
+    )
+
+    if st.button(
+        "Simular preparación con IA",
+        key="simular_reclamo_v2"
+    ):
+        simular_preparacion()
+
+    borrador = borrador_actual()
+
+    if borrador is None:
+
+        with st.form("formulario_reclamo_v2"):
+
+            tipo = st.selectbox(
+                "Tipo de problema",
+                TIPOS_PERMITIDOS
+            )
+
+            descripcion = st.text_area(
+                "Describe el problema",
+                max_chars=1000
+            )
+
+            ubicacion = st.text_input(
+                "Ubicación del problema",
+                max_chars=200
+            )
+
+            preparar = st.form_submit_button(
+                "Revisar solicitud"
+            )
+
+        if preparar:
+
+            try:
+                nuevo = preparar_borrador_compartido(
+                    tipo=tipo,
+                    descripcion=descripcion,
+                    ubicacion=ubicacion,
+                    borrador_actual=borrador_actual(),
+                    flujo_actual=contexto_actual().get(
+                        "flujo_reclamo"
+                    )
+                )
+
+                contexto_actual()[
+                    "borrador_interfaz"
+                ] = nuevo
+
+                st.rerun()
+
+            except ValueError as error:
+                st.warning(str(error))
+
+        return
+
+    estado = borrador.get("estado")
+
+    if estado == "pendiente_confirmacion":
+
+        st.write("**Revisa tu solicitud:**")
+        st.write("Tipo:", borrador["tipo"])
+        st.write("Descripción:", borrador["descripcion"])
+        st.write("Ubicación:", borrador["ubicacion"])
+
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            if st.button("Confirmar solicitud"):
+                confirmar_borrador(borrador)
+                st.rerun()
+
+        with col2:
+            if st.button("Editar"):
+                contexto_actual()[
+                    "borrador_interfaz"
+                ] = None
+                st.rerun()
+
+        with col3:
+            if st.button("Cancelar solicitud"):
+                cancelar_borrador(borrador)
+                st.rerun()
+
+    elif estado == "confirmado_sin_guardar":
+
+        st.success(
+            "Borrador confirmado. 💧"
+        )
+
+        st.write(
+            "Todavía no está registrado en SQLite."
+        )
+
+
+        if st.button("Verificar registro anterior"):
+
+            resultado = recuperar_estado_operacion(
+                cliente_id=CLIENTE_DEMO_ID,
+                contexto=contexto_actual(),
+                borrador=borrador
+            )
+
+            if resultado["estado"] == "registrada":
+
+                numero = resultado["solicitud_id"]
+
+                borrador["estado"] = "registrado"
+                borrador["solicitud_id"] = numero
+
+                contexto_actual()[
+                    "solicitud_consultada"
+                ] = numero
+
+                st.rerun()
+
+            elif resultado["estado"] == "no_encontrada":
+
+                st.info(
+                    "No encontré una operación "
+                    "confirmada para este token. 💧 "
+                    "Puedes utilizar Guardar solicitud "
+                    "para intentar el registro."
+                )
+
+            else:
+
+                st.warning(
+                    "No pude verificar el resultado. "
+                    "Conservaré el borrador y su token. "
+                    "No se realizará ningún registro "
+                    "desde este botón."
+                )
+
+        if st.button(
+            "Guardar solicitud",
+            type="primary"
+        ):
+            guardar_borrador_formulario(borrador)
+
+    elif estado == "registrado":
+
+        st.success(
+            "Solicitud registrada correctamente."
+        )
+
+        st.write(
+            f"Número: #{borrador['solicitud_id']}"
+        )
+
+        if st.button("Registrar otra solicitud"):
+            contexto_actual()[
+                "borrador_interfaz"
+            ] = None
+            st.rerun()
+
+    elif estado == "cancelado":
+
+        st.info(
+            "Cancelaste el borrador antes "
+            "de registrarlo."
+        )
+
+        if st.button("Crear otro borrador"):
+            contexto_actual()[
+                "borrador_interfaz"
+            ] = None
+            st.rerun()
+
+    else:
+        st.error(
+            "Estado de borrador no reconocido. "
+            "No se realizará ninguna escritura."
+        )
+
+
+# ========================================
+# INTERFAZ DE CONVERSACIÓN
+# ========================================
+
+def mostrar_chat():
+
+    st.divider()
+
+    for mensaje in st.session_state.v2_mensajes:
+        with st.chat_message(mensaje["role"]):
+
+            if mensaje["role"] == "user":
+                st.write(mensaje["content"])
+            else:
+                st.markdown(mensaje["content"])
+
+    pregunta = st.chat_input(
+        "Escribe un mensaje..."
+    )
+
+    if pregunta is None or not pregunta.strip():
+        return
+
+    guardar_mensaje("user", pregunta)
+
+    try:
+        respuesta = procesar_reclamo_local(
+            mensaje=pregunta,
+            contexto=contexto_actual(),
+            cliente_id=CLIENTE_DEMO_ID,
+            borrador_interfaz=borrador_actual()
+        )
+
+        if respuesta is None:
+            respuesta = (
+                "Recibí tu mensaje. 💧\n\n"
+                "En modo local puedes usar los botones "
+                "para consultar facturación, consumos "
+                "y solicitudes.\n\n"
+                "También puedes escribir "
+                "**quiero registrar un reclamo** "
+                "para comenzar un registro guiado."
+            )
+
+    except Exception as error:
+
+        logger.error(
+            "Error de conversación: %s",
+            type(error).__name__
+        )
+
+        respuesta = (
+            "Tuve un inconveniente al procesar "
+            "tu mensaje. 💧\n\n"
+            "No puedo asegurar qué ocurrió con "
+            "una operación pendiente. Si estabas "
+            "registrando un reclamo, conserva "
+            "esta conversación y verifica su estado."
+        )
+
+    guardar_mensaje("assistant", respuesta)
+    st.rerun()
+
+
+# ========================================
+# EJECUCIÓN PRINCIPAL
+# ========================================
+
+
+try:
+    iniciar_contexto()
+
+    validar_cliente_sesion(
+        contexto=st.session_state.v2_contexto,
+        cliente_id=CLIENTE_DEMO_ID
+    )
+
+except ErrorSeguridadSesion:
+    st.error(
+        "No se puede continuar con esta sesión. "
+        "El contexto no corresponde a un "
+        "cliente de prueba verificado. 💧"
+    )
+    st.stop()
+
+except ValueError:
+    st.error(
+        "Se detectaron estados de registro "
+        "incompatibles. No se descartará "
+        "la información."
+    )
+    st.stop()
+
 
 st.title("💧 AquaIA Conversacional v2")
 
 st.caption(
     "Modo local | Cliente Demo 03 | "
-    "Datos ficticios | Sin consumo de créditos API"
+    "Datos ficticios | Sin créditos API"
 )
 
 with st.sidebar:
+
     st.subheader("Pruebas de AquaIA")
 
     st.info(
-        "Esta pantalla usa un cliente ficticio "
-        "fijo. No representa autenticación real."
+        "Cliente ficticio fijo. "
+        "No existe autenticación real."
     )
 
-    
-
-if st.button("Nueva conversación"):
-
-    flujo = st.session_state.v2_contexto.get(
-        "flujo_reclamo"
-    )
-
-    borrador = st.session_state.v2_borrador
-
-    # No perder un token de una operación
-    # cuyo resultado todavía es incierto.
-    operacion_pendiente = (
-        isinstance(flujo, dict)
-        and flujo.get("etapa") == "guardado_pendiente"
-    )
-
-    # Advertir si hay un borrador del formulario
-    # que todavía no terminó su proceso.
-    borrador_pendiente = (
-        isinstance(borrador, dict)
-        and borrador.get("estado") in (
-            "pendiente_confirmacion",
-            "confirmado_sin_guardar"
-        )
-    )
-
-    if operacion_pendiente:
-
-        st.warning(
-            "Hay un registro cuyo resultado "
-            "todavía debemos verificar. 💧\n\n"
-            "Escribe 'verificar registro' "
-            "en el chat antes de iniciar "
-            "otra conversación."
-        )
-
-    elif borrador_pendiente:
-
-        st.warning(
-            "Tienes un borrador sin terminar. "
-            "Confírmalo, guárdalo o cancélalo "
-            "desde el formulario antes de "
-            "iniciar otra conversación."
-        )
-
-    else:
-
-        st.session_state.pop(
-            "v2_mensajes", None
-        )
-
-        st.session_state.pop(
-            "v2_contexto", None
-        )
-
-        st.session_state.pop(
-            "v2_borrador", None
-        )
-
-        st.rerun()
+    if st.button("Nueva conversación"):
+        reiniciar_conversacion()
 
 
 st.subheader("¿Qué deseas consultar?")
@@ -275,274 +715,6 @@ with col3:
             "¿Cómo cambió mi consumo mensual?"
         )
 
-st.divider()
 
-
-# ----------------------------------------
-# SOLICITUDES V2 - BORRADOR LOCAL
-# ----------------------------------------
-
-st.subheader("Registrar un problema")
-
-
-# ----------------------------------------
-# DEMOSTRACIÓN DE FUNCTION CALLING
-# ----------------------------------------
-
-st.caption(
-    "Simulación de herramientas sin OpenAI."
-)
-
-if st.button(
-    "Simular preparación con IA",
-    key="simular_reclamo_v2"
-):
-
-    flujo = st.session_state.v2_contexto.get(
-        "flujo_reclamo"
-    )
-
-    if st.session_state.v2_borrador is not None:
-        st.warning(
-            "Ya tienes un borrador en la interfaz. "
-            "Termina ese proceso antes de simular otro."
-        )
-
-    elif flujo is not None:
-        st.warning(
-            "Hay un registro conversacional "
-            "en curso. Termínalo antes de continuar."
-        )
-
-    else:
-        try:
-            # No utiliza OpenAI.
-            modelo = ModeloSimulado()
-
-            coordinador = CoordinadorHerramientas(
-                modelo=modelo
-            )
-
-            respuesta = coordinador.procesar(
-                "Quiero preparar un reclamo "
-                "por baja presión de agua."
-            )
-
-            borrador_preparado = (
-                transferir_borrador_herramienta(
-                    contexto_herramientas=(
-                        coordinador.contexto
-                    ),
-                    borrador_interfaz=(
-                        st.session_state.v2_borrador
-                    ),
-                    flujo_conversacional=flujo
-                )
-            )
-
-            # La interfaz se convierte en la
-            # única responsable del borrador.
-            st.session_state.v2_borrador = (
-                borrador_preparado
-            )
-
-            st.rerun()
-
-        except (ValueError, TypeError):
-            st.error(
-                "No pude preparar el borrador "
-                "de demostración."
-            )
-
-borrador = st.session_state.v2_borrador
-
-if borrador is None:
-
-    with st.form("formulario_reclamo_v2"):
-
-        tipo = st.selectbox(
-            "Tipo de problema",
-            TIPOS_PERMITIDOS
-        )
-
-        descripcion = st.text_area(
-            "Describe el problema",
-            max_chars=1000
-        )
-
-        ubicacion = st.text_input(
-            "Ubicación del problema",
-            max_chars=200
-        )
-
-        preparar = st.form_submit_button(
-            "Revisar solicitud"
-        )
-
-    if preparar:
-        try:
-            
-            st.session_state.v2_borrador = preparar_borrador_compartido(
-                tipo=tipo,
-                descripcion=descripcion,
-                ubicacion=ubicacion,
-                borrador_actual=st.session_state.v2_borrador,
-                flujo_actual=st.session_state.v2_contexto.get(
-                    "flujo_reclamo"
-                )
-            )
-
-            st.rerun()
-
-        except ValueError as error:
-            st.warning(str(error))
-
-elif borrador["estado"] == "pendiente_confirmacion":
-
-    st.write("**Revisa los datos antes de confirmar:**")
-    st.write("Tipo:", borrador["tipo"])
-    st.write("Descripción:", borrador["descripcion"])
-    st.write("Ubicación:", borrador["ubicacion"])
-
-    col_confirmar, col_editar, col_cancelar = st.columns(3)
-
-    with col_confirmar:
-        if st.button("Confirmar solicitud"):
-            confirmar_borrador(borrador)
-            st.rerun()
-
-    with col_editar:
-        if st.button("Editar"):
-            st.session_state.v2_borrador = None
-            st.rerun()
-
-    with col_cancelar:
-        if st.button("Cancelar solicitud"):
-            cancelar_borrador(borrador)
-            st.rerun()
-
-
-elif borrador["estado"] == "confirmado_sin_guardar":
-
-    st.success(
-        "Confirmaste los datos del borrador. 💧"
-    )
-
-    st.write(
-        "La solicitud todavía no está registrada."
-    )
-
-    st.write(
-        "Presiona el botón para guardarla "
-        "en la base de datos ficticia."
-    )
-
-    if st.button(
-        "Guardar solicitud",
-        type="primary"
-    ):
-        try:
-            resultado = guardar_solicitud_segura(
-                cliente_id=CLIENTE_DEMO_ID,
-                borrador=borrador
-            )
-
-            numero = resultado["solicitud_id"]
-
-            guardar_mensaje(
-                "assistant",
-                (
-                    "💧 Tu solicitud de prueba "
-                    f"fue registrada con el número "
-                    f"**#{numero}**.\n\n"
-                    "Puedes consultar su estado "
-                    "desde AquaIA."
-                )
-            )
-
-            st.rerun()
-
-        except Exception as error:
-            import logging
-
-            logging.getLogger("AquaIA.v2").error(
-                "Registro de solicitud fallido: %s",
-                type(error).__name__
-            )
-
-            st.error(
-                "No pude registrar la solicitud. "
-                "No se confirmó un nuevo registro. "
-                "Puedes intentar nuevamente."
-            )
-
-elif borrador["estado"] == "registrado":
-
-    st.success(
-        "Solicitud registrada correctamente. 💧"
-    )
-
-    st.write(
-        "Número de solicitud:",
-        f"#{borrador['solicitud_id']}"
-    )
-
-    st.caption(
-        "Datos ficticios del prototipo AquaIA."
-    )
-
-    if st.button("Registrar otra solicitud"):
-        st.session_state.v2_borrador = None
-        st.rerun()
-
-
-elif borrador["estado"] == "cancelado":
-
-    st.info(
-        "Cancelaste el borrador. "
-        "No se registró ninguna solicitud."
-    )
-
-    if st.button("Crear otro borrador"):
-        st.session_state.v2_borrador = None
-        st.rerun()
-
-
-for mensaje in st.session_state.v2_mensajes:
-    with st.chat_message(mensaje["role"]):
-        st.markdown(mensaje["content"])
-
-
-pregunta = st.chat_input(
-    "Escribe un mensaje..."
-)
-
-if pregunta is not None and pregunta.strip():
-
-    guardar_mensaje("user", pregunta)
-
-    
-    respuesta = procesar_reclamo_local(
-        mensaje=pregunta,
-        contexto=st.session_state.v2_contexto,
-        cliente_id=CLIENTE_DEMO_ID,
-        borrador_interfaz=st.session_state.v2_borrador
-    )
-
-
-    # Si no estamos registrando un reclamo,
-    # conservamos el comportamiento local anterior.
-    if respuesta is None:
-        respuesta = (
-            "Recibí tu mensaje. 💧\n\n"
-            "En este modo sin API puedes usar "
-            "los botones para consultar facturación, "
-            "consumos y solicitudes.\n\n"
-            "También puedes escribir "
-            "**quiero registrar un reclamo** "
-            "para iniciar un registro guiado."
-        )
-
-    guardar_mensaje("assistant", respuesta)
-
-    st.rerun()
+mostrar_formulario()
+mostrar_chat()
