@@ -101,7 +101,8 @@ def ejecutar_herramienta_unificada(
     nombre,
     argumentos,
     contexto,
-    cliente_id
+    cliente_id,
+    consumption_provider=None
 ):
     """
     Entrada unica para function calling.
@@ -180,6 +181,41 @@ def ejecutar_herramienta_unificada(
         # CONSUMO MENSUAL
         # --------------------------------
         if nombre == "consultar_comparacion_consumo":
+
+            # Nueva vía estructurada.
+            # Solo se utiliza si el backend
+            # proporcionó explícitamente
+            # un proveedor autorizado.
+            if consumption_provider is not None:
+
+                datos_estructurados = (
+                    consumption_provider(cliente_id)
+                )
+
+                if not isinstance(
+                    datos_estructurados, dict
+                ):
+                    return error_seguro(
+                        "respuesta_invalida"
+                    )
+
+                if (
+                    datos_estructurados.get(
+                        "cliente_id"
+                    ) != cliente_id
+                ):
+                    return error_seguro(
+                        "datos_de_otro_cliente"
+                    )
+
+                return serializar({
+                    "ok": True,
+                    "herramienta": nombre,
+                    "datos": {
+                        "periodo": "mes",
+                        "metricas": datos_estructurados
+                    }
+                })
 
             texto = responder_comparacion_consistente(
                 cliente_id,
