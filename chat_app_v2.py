@@ -1,4 +1,16 @@
 
+from modules.draft_manager_v2 import (
+    preparar_borrador_compartido
+)
+from modules.fake_model_v2 import ModeloSimulado
+
+from modules.tool_cycle_v2 import (
+    CoordinadorHerramientas
+)
+
+from modules.draft_handoff_v2 import (
+    transferir_borrador_herramienta
+)
 from modules.local_complaint_flow_v2 import (
     procesar_reclamo_local
 )
@@ -176,26 +188,65 @@ with st.sidebar:
     )
 
     
+
 if st.button("Nueva conversación"):
 
     flujo = st.session_state.v2_contexto.get(
         "flujo_reclamo"
     )
 
-    if (
+    borrador = st.session_state.v2_borrador
+
+    # No perder un token de una operación
+    # cuyo resultado todavía es incierto.
+    operacion_pendiente = (
         isinstance(flujo, dict)
         and flujo.get("etapa") == "guardado_pendiente"
-    ):
+    )
+
+    # Advertir si hay un borrador del formulario
+    # que todavía no terminó su proceso.
+    borrador_pendiente = (
+        isinstance(borrador, dict)
+        and borrador.get("estado") in (
+            "pendiente_confirmacion",
+            "confirmado_sin_guardar"
+        )
+    )
+
+    if operacion_pendiente:
+
         st.warning(
-            "Antes de iniciar otra conversación, "
-            "debemos verificar el registro pendiente. "
-            "Escribe 'verificar registro' en el chat."
+            "Hay un registro cuyo resultado "
+            "todavía debemos verificar. 💧\n\n"
+            "Escribe 'verificar registro' "
+            "en el chat antes de iniciar "
+            "otra conversación."
+        )
+
+    elif borrador_pendiente:
+
+        st.warning(
+            "Tienes un borrador sin terminar. "
+            "Confírmalo, guárdalo o cancélalo "
+            "desde el formulario antes de "
+            "iniciar otra conversación."
         )
 
     else:
-        st.session_state.pop("v2_mensajes", None)
-        st.session_state.pop("v2_contexto", None)
-        st.session_state.pop("v2_borrador", None)
+
+        st.session_state.pop(
+            "v2_mensajes", None
+        )
+
+        st.session_state.pop(
+            "v2_contexto", None
+        )
+
+        st.session_state.pop(
+            "v2_borrador", None
+        )
+
         st.rerun()
 
 
@@ -233,6 +284,76 @@ st.divider()
 
 st.subheader("Registrar un problema")
 
+
+# ----------------------------------------
+# DEMOSTRACIÓN DE FUNCTION CALLING
+# ----------------------------------------
+
+st.caption(
+    "Simulación de herramientas sin OpenAI."
+)
+
+if st.button(
+    "Simular preparación con IA",
+    key="simular_reclamo_v2"
+):
+
+    flujo = st.session_state.v2_contexto.get(
+        "flujo_reclamo"
+    )
+
+    if st.session_state.v2_borrador is not None:
+        st.warning(
+            "Ya tienes un borrador en la interfaz. "
+            "Termina ese proceso antes de simular otro."
+        )
+
+    elif flujo is not None:
+        st.warning(
+            "Hay un registro conversacional "
+            "en curso. Termínalo antes de continuar."
+        )
+
+    else:
+        try:
+            # No utiliza OpenAI.
+            modelo = ModeloSimulado()
+
+            coordinador = CoordinadorHerramientas(
+                modelo=modelo
+            )
+
+            respuesta = coordinador.procesar(
+                "Quiero preparar un reclamo "
+                "por baja presión de agua."
+            )
+
+            borrador_preparado = (
+                transferir_borrador_herramienta(
+                    contexto_herramientas=(
+                        coordinador.contexto
+                    ),
+                    borrador_interfaz=(
+                        st.session_state.v2_borrador
+                    ),
+                    flujo_conversacional=flujo
+                )
+            )
+
+            # La interfaz se convierte en la
+            # única responsable del borrador.
+            st.session_state.v2_borrador = (
+                borrador_preparado
+            )
+
+            st.rerun()
+
+        except (ValueError, TypeError):
+            st.error(
+                "No pude preparar el borrador "
+                "de demostración."
+            )
+
 borrador = st.session_state.v2_borrador
 
 if borrador is None:
@@ -260,11 +381,17 @@ if borrador is None:
 
     if preparar:
         try:
-            st.session_state.v2_borrador = crear_borrador(
-                tipo,
-                descripcion,
-                ubicacion
+            
+            st.session_state.v2_borrador = preparar_borrador_compartido(
+                tipo=tipo,
+                descripcion=descripcion,
+                ubicacion=ubicacion,
+                borrador_actual=st.session_state.v2_borrador,
+                flujo_actual=st.session_state.v2_contexto.get(
+                    "flujo_reclamo"
+                )
             )
+
             st.rerun()
 
         except ValueError as error:
@@ -394,11 +521,14 @@ if pregunta is not None and pregunta.strip():
 
     guardar_mensaje("user", pregunta)
 
+    
     respuesta = procesar_reclamo_local(
         mensaje=pregunta,
         contexto=st.session_state.v2_contexto,
-        cliente_id=CLIENTE_DEMO_ID
+        cliente_id=CLIENTE_DEMO_ID,
+        borrador_interfaz=st.session_state.v2_borrador
     )
+
 
     # Si no estamos registrando un reclamo,
     # conservamos el comportamiento local anterior.

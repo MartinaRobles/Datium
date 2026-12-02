@@ -1,4 +1,7 @@
 
+from modules.draft_manager_v2 import (
+    verificar_disponibilidad
+)
 import unicodedata
 
 from modules.complaint_draft_v2 import (
@@ -39,7 +42,8 @@ def menu_tipos():
 def procesar_reclamo_local(
     mensaje,
     contexto,
-    cliente_id
+    cliente_id,
+    borrador_interfaz=None
 ):
     """
     Gestiona un reclamo por conversación.
@@ -75,6 +79,26 @@ def procesar_reclamo_local(
 
         if not any(frase in texto for frase in inicio):
             return None
+
+        
+        # No iniciar un segundo reclamo
+        # si ya existe un borrador en la interfaz.
+        try:
+            verificar_disponibilidad(
+                borrador_actual=borrador_interfaz,
+                flujo_actual=flujo
+            )
+
+        except ValueError:
+            return (
+                "Ya tienes una solicitud en "
+                "preparación. 💧\n\n"
+                "Para evitar registros duplicados, "
+                "termina o cancela el borrador "
+                "que aparece en el formulario "
+                "antes de iniciar otro reclamo."
+            )
+
 
         contexto["flujo_reclamo"] = {
             "etapa": "tipo"
