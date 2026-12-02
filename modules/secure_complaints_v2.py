@@ -235,3 +235,52 @@ def guardar_solicitud_segura(cliente_id, borrador):
 
     finally:
         conexion.close()
+
+
+def consultar_operacion(cliente_id, token):
+    """
+    Comprueba si una operación de registro
+    ya fue confirmada en SQLite.
+
+    Devuelve:
+    - dict con solicitud_id si existe.
+    - None si no aparece.
+    - Lanza excepción si SQLite no responde.
+
+    No modifica datos.
+    """
+
+    if type(cliente_id) is not int or cliente_id <= 0:
+        raise ValueError("Cliente de prueba inválido.")
+
+    if not isinstance(token, str) or not token:
+        raise ValueError("Token inválido.")
+
+    conexion = get_connection()
+
+    try:
+        # Solo consultamos. No creamos tablas.
+        operacion = conexion.execute(
+            """
+            SELECT cliente_id, solicitud_id
+            FROM solicitudes_operaciones_v2
+            WHERE token = ?
+            """,
+            (token,)
+        ).fetchone()
+
+        if operacion is None:
+            return None
+
+        if operacion["cliente_id"] != cliente_id:
+            raise PermissionError(
+                "Operación no autorizada."
+            )
+
+        return {
+            "solicitud_id": operacion["solicitud_id"],
+            "registrada": True
+        }
+
+    finally:
+        conexion.close()

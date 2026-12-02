@@ -1,4 +1,7 @@
 
+from modules.local_complaint_flow_v2 import (
+    procesar_reclamo_local
+)
 from modules.secure_complaints_v2 import (
     guardar_solicitud_segura
 )
@@ -50,7 +53,8 @@ def iniciar_contexto():
     if "v2_contexto" not in st.session_state:
         st.session_state.v2_contexto = {
             "ultimo_tema": None,
-            "solicitud_consultada": None
+            "solicitud_consultada": None,
+            "flujo_reclamo": None
         }
 
 
@@ -171,11 +175,29 @@ with st.sidebar:
         "fijo. No representa autenticación real."
     )
 
-    if st.button("Nueva conversación"):
+    
+if st.button("Nueva conversación"):
+
+    flujo = st.session_state.v2_contexto.get(
+        "flujo_reclamo"
+    )
+
+    if (
+        isinstance(flujo, dict)
+        and flujo.get("etapa") == "guardado_pendiente"
+    ):
+        st.warning(
+            "Antes de iniciar otra conversación, "
+            "debemos verificar el registro pendiente. "
+            "Escribe 'verificar registro' en el chat."
+        )
+
+    else:
         st.session_state.pop("v2_mensajes", None)
         st.session_state.pop("v2_contexto", None)
-        st.rerun()
         st.session_state.pop("v2_borrador", None)
+        st.rerun()
+
 
 st.subheader("¿Qué deseas consultar?")
 
@@ -363,6 +385,7 @@ for mensaje in st.session_state.v2_mensajes:
     with st.chat_message(mensaje["role"]):
         st.markdown(mensaje["content"])
 
+
 pregunta = st.chat_input(
     "Escribe un mensaje..."
 )
@@ -371,16 +394,25 @@ if pregunta is not None and pregunta.strip():
 
     guardar_mensaje("user", pregunta)
 
-    # Respuesta local deliberadamente limitada:
-    # todavía NO utiliza el modelo de IA.
-    respuesta = (
-        "Recibí tu mensaje. 💧\n\n"
-        "En este modo sin API puedo realizar "
-        "consultas mediante los botones de arriba. "
-        "Cuando conectemos nuevamente el modelo, "
-        "podré interpretar preguntas libres "
-        "y continuar la conversación."
+    respuesta = procesar_reclamo_local(
+        mensaje=pregunta,
+        contexto=st.session_state.v2_contexto,
+        cliente_id=CLIENTE_DEMO_ID
     )
 
+    # Si no estamos registrando un reclamo,
+    # conservamos el comportamiento local anterior.
+    if respuesta is None:
+        respuesta = (
+            "Recibí tu mensaje. 💧\n\n"
+            "En este modo sin API puedes usar "
+            "los botones para consultar facturación, "
+            "consumos y solicitudes.\n\n"
+            "También puedes escribir "
+            "**quiero registrar un reclamo** "
+            "para iniciar un registro guiado."
+        )
+
     guardar_mensaje("assistant", respuesta)
+
     st.rerun()
