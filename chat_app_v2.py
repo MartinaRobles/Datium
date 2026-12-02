@@ -7,6 +7,9 @@ import streamlit as st
 from modules.operation_recovery_v2 import (
     recuperar_estado_operacion
 )
+from modules.conversation_engine_v2 import (
+    procesar_conversacion_local
+)
 from modules.session_security_v2 import (
     validar_cliente_sesion,
     ErrorSeguridadSesion
@@ -602,23 +605,13 @@ def mostrar_chat():
     guardar_mensaje("user", pregunta)
 
     try:
-        respuesta = procesar_reclamo_local(
+        
+        respuesta = procesar_conversacion_local(
             mensaje=pregunta,
-            contexto=contexto_actual(),
             cliente_id=CLIENTE_DEMO_ID,
+            contexto=contexto_actual(),
             borrador_interfaz=borrador_actual()
         )
-
-        if respuesta is None:
-            respuesta = (
-                "Recibí tu mensaje. 💧\n\n"
-                "En modo local puedes usar los botones "
-                "para consultar facturación, consumos "
-                "y solicitudes.\n\n"
-                "También puedes escribir "
-                "**quiero registrar un reclamo** "
-                "para comenzar un registro guiado."
-            )
 
     except Exception as error:
 
