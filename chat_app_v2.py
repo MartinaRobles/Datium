@@ -1,4 +1,13 @@
 
+from modules.secure_complaints_v2 import (
+    guardar_solicitud_segura
+)
+from modules.complaint_draft_v2 import (
+    TIPOS_PERMITIDOS,
+    crear_borrador,
+    confirmar_borrador,
+    cancelar_borrador
+)
 import json
 import streamlit as st
 
@@ -21,6 +30,9 @@ CLIENTE_DEMO_ID = 3
 
 
 def iniciar_contexto():
+    if "v2_borrador" not in st.session_state:
+        st.session_state.v2_borrador = None
+
     if "v2_mensajes" not in st.session_state:
         st.session_state.v2_mensajes = [
             {
@@ -163,6 +175,7 @@ with st.sidebar:
         st.session_state.pop("v2_mensajes", None)
         st.session_state.pop("v2_contexto", None)
         st.rerun()
+        st.session_state.pop("v2_borrador", None)
 
 st.subheader("¿Qué deseas consultar?")
 
@@ -190,6 +203,161 @@ with col3:
         )
 
 st.divider()
+
+
+# ----------------------------------------
+# SOLICITUDES V2 - BORRADOR LOCAL
+# ----------------------------------------
+
+st.subheader("Registrar un problema")
+
+borrador = st.session_state.v2_borrador
+
+if borrador is None:
+
+    with st.form("formulario_reclamo_v2"):
+
+        tipo = st.selectbox(
+            "Tipo de problema",
+            TIPOS_PERMITIDOS
+        )
+
+        descripcion = st.text_area(
+            "Describe el problema",
+            max_chars=1000
+        )
+
+        ubicacion = st.text_input(
+            "Ubicación del problema",
+            max_chars=200
+        )
+
+        preparar = st.form_submit_button(
+            "Revisar solicitud"
+        )
+
+    if preparar:
+        try:
+            st.session_state.v2_borrador = crear_borrador(
+                tipo,
+                descripcion,
+                ubicacion
+            )
+            st.rerun()
+
+        except ValueError as error:
+            st.warning(str(error))
+
+elif borrador["estado"] == "pendiente_confirmacion":
+
+    st.write("**Revisa los datos antes de confirmar:**")
+    st.write("Tipo:", borrador["tipo"])
+    st.write("Descripción:", borrador["descripcion"])
+    st.write("Ubicación:", borrador["ubicacion"])
+
+    col_confirmar, col_editar, col_cancelar = st.columns(3)
+
+    with col_confirmar:
+        if st.button("Confirmar solicitud"):
+            confirmar_borrador(borrador)
+            st.rerun()
+
+    with col_editar:
+        if st.button("Editar"):
+            st.session_state.v2_borrador = None
+            st.rerun()
+
+    with col_cancelar:
+        if st.button("Cancelar solicitud"):
+            cancelar_borrador(borrador)
+            st.rerun()
+
+
+elif borrador["estado"] == "confirmado_sin_guardar":
+
+    st.success(
+        "Confirmaste los datos del borrador. 💧"
+    )
+
+    st.write(
+        "La solicitud todavía no está registrada."
+    )
+
+    st.write(
+        "Presiona el botón para guardarla "
+        "en la base de datos ficticia."
+    )
+
+    if st.button(
+        "Guardar solicitud",
+        type="primary"
+    ):
+        try:
+            resultado = guardar_solicitud_segura(
+                cliente_id=CLIENTE_DEMO_ID,
+                borrador=borrador
+            )
+
+            numero = resultado["solicitud_id"]
+
+            guardar_mensaje(
+                "assistant",
+                (
+                    "💧 Tu solicitud de prueba "
+                    f"fue registrada con el número "
+                    f"**#{numero}**.\n\n"
+                    "Puedes consultar su estado "
+                    "desde AquaIA."
+                )
+            )
+
+            st.rerun()
+
+        except Exception as error:
+            import logging
+
+            logging.getLogger("AquaIA.v2").error(
+                "Registro de solicitud fallido: %s",
+                type(error).__name__
+            )
+
+            st.error(
+                "No pude registrar la solicitud. "
+                "No se confirmó un nuevo registro. "
+                "Puedes intentar nuevamente."
+            )
+
+elif borrador["estado"] == "registrado":
+
+    st.success(
+        "Solicitud registrada correctamente. 💧"
+    )
+
+    st.write(
+        "Número de solicitud:",
+        f"#{borrador['solicitud_id']}"
+    )
+
+    st.caption(
+        "Datos ficticios del prototipo AquaIA."
+    )
+
+    if st.button("Registrar otra solicitud"):
+        st.session_state.v2_borrador = None
+        st.rerun()
+
+
+elif borrador["estado"] == "cancelado":
+
+    st.info(
+        "Cancelaste el borrador. "
+        "No se registró ninguna solicitud."
+    )
+
+    if st.button("Crear otro borrador"):
+        st.session_state.v2_borrador = None
+        st.rerun()
+
 
 for mensaje in st.session_state.v2_mensajes:
     with st.chat_message(mensaje["role"]):
