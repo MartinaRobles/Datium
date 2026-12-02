@@ -16,6 +16,10 @@ from modules.session_security_v2 import (
     validar_cliente_sesion,
     ErrorSeguridadSesion
 )
+from modules.conversation_memory_v2 import (
+    registrar_foco_consumo,
+    interpretar_seguimiento_consumo
+)
 
 
 def normalizar(texto):
@@ -94,64 +98,96 @@ def procesar_conversacion_local(
     if respuesta_reclamo is not None:
         contexto["ultimo_tema"] = "solicitudes"
         return respuesta_reclamo
+   
+    # 2. Memoria y seguimientos de consumo.
+    seguimiento = interpretar_seguimiento_consumo(
+        mensaje,
+        contexto
+    )
 
-    # 2. Aclaraciones sobre una comparación.
-    pregunta_explicativa = any(
-        expresion in pregunta
-        for expresion in (
-            "por que cambio",
-            "por que aumento",
-            "por que disminuyo",
-            "por que bajo",
-            "a que se debe",
-            "explicame el cambio"
+    if seguimiento in (
+        "promedio_diario",
+        "total_mensual"
+    ):
+        comparacion = responder_comparacion_consistente(
+            cliente_id,
+            "mes"
         )
-    )
 
-    cuestiona_respuesta = any(
-        expresion in pregunta
-        for expresion in (
-            "te contradices",
-            "me dijiste que",
-            "antes dijiste",
-            "no te estas contradiciendo"
+        registrar_foco_consumo(
+            contexto,
+            periodo="mes",
+            metrica=seguimiento
         )
-    )
 
-    comparacion_previa = contexto.get(
-        "ultima_comparacion_consumo"
-    )
-
-    if pregunta_explicativa or cuestiona_respuesta:
-
-        if (
-            contexto.get("ultimo_tema") == "consumo"
-            and comparacion_previa is not None
-        ):
-            # Volvemos a consultar los cálculos.
-            # No inventamos una causa ni cifras.
-            explicacion = responder_variacion(
-                cliente_id,
-                "mes"
+        if seguimiento == "promedio_diario":
+            introduccion = (
+                "💧 Seguimos hablando del consumo "
+                "mensual. Revisemos especialmente "
+                "el **promedio diario**.\n\n"
+            )
+        else:
+            introduccion = (
+                "💧 Seguimos hablando del consumo "
+                "mensual. Revisemos especialmente "
+                "el **total del mes**.\n\n"
             )
 
-            if cuestiona_respuesta:
-                return (
-                    "Gracias por señalar la diferencia. "
-                    "Revisemos las métricas: el total "
-                    "mensual y el promedio diario "
-                    "pueden cambiar en direcciones "
-                    "distintas.\n\n"
-                    + explicacion
-                )
+        return introduccion + comparacion
 
-            return explicacion
+    if seguimiento in (
+        "explicacion",
+        "contradiccion"
+    ):
+        explicacion = responder_variacion(
+            cliente_id,
+            "mes"
+        )
+
+        memoria = contexto[
+            "ultima_comparacion_consumo"
+        ]
+
+        metrica = memoria.get(
+            "metrica",
+            "comparacion_general"
+        )
+
+        if seguimiento == "contradiccion":
+            introduccion = (
+                "Revisemos la posible contradicción. "
+                "El consumo total mensual y el "
+                "promedio diario son métricas "
+                "diferentes y pueden mostrar "
+                "tendencias distintas.\n\n"
+            )
+
+        elif metrica == "promedio_diario":
+            introduccion = (
+                "💧 Seguimos hablando del "
+                "**promedio diario**.\n\n"
+            )
+
+        elif metrica == "total_mensual":
+            introduccion = (
+                "💧 Seguimos hablando del "
+                "**consumo total mensual**.\n\n"
+            )
+
+        else:
+            introduccion = (
+                "💧 Revisemos la comparación "
+                "mensual anterior.\n\n"
+            )
 
         return (
-            "Para explicarte correctamente un "
-            "cambio, primero necesitamos consultar "
-            "la comparación mensual de consumo."
+            introduccion
+            + explicacion
+            + "\n\nEstas variaciones no permiten "
+            "establecer por sí solas una causa "
+            "específica."
         )
+
 
     # 3. Facturación.
     if any(p in pregunta for p in (
@@ -195,14 +231,12 @@ def procesar_conversacion_local(
             cliente_id,
             "mes"
         )
-
-        contexto["ultimo_tema"] = "consumo"
-
-        # Guardamos referencia a la consulta,
-        # no inventamos ni alteramos las cifras.
-        contexto["ultima_comparacion_consumo"] = {
-            "tipo": "mes"
-        }
+       
+        registrar_foco_consumo(
+            contexto,
+            periodo="mes",
+            metrica="comparacion_general"
+        )
 
         return comparacion
 
