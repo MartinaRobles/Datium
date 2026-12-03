@@ -127,3 +127,96 @@ def evaluar_todos():
         evaluar_escenario(escenario)
         for escenario in ESCENARIOS_DEMO
     ]
+
+# Nuevos escenarios independientes.
+# Conservamos los cuatro anteriores
+# y sus pruebas existentes.
+
+ESCENARIOS_AMPLIADOS = [
+    {
+        "nombre": "Cambio de consumo a facturacion",
+        "cliente_id": 3,
+        "mensajes": [
+            "¿Cómo cambió mi consumo mensual?",
+            "¿Cuánto debo?"
+        ],
+        "contiene": [
+            "15,000"
+        ],
+        "no_contiene": [
+            "28,000",
+            "Consumo total mensual"
+        ]
+    },
+    {
+        "nombre": "Seguimiento de total mensual",
+        "cliente_id": 3,
+        "mensajes": [
+            "¿Cómo cambió mi consumo mensual?",
+            "¿Y el total mensual?"
+        ],
+        "contiene": [
+            "Consumo total mensual",
+            "3300 litros"
+        ],
+        "no_contiene": [
+            "Promedio diario de consumo"
+        ]
+    },
+    {
+        "nombre": "Consumo de cliente 08",
+        "cliente_id": 8,
+        "mensajes": [
+            "¿Cómo cambió mi consumo mensual?",
+            "¿Y el promedio diario?"
+        ],
+        "contiene": [
+            "Promedio diario de consumo",
+            "150.00"
+        ],
+        "no_contiene": [
+            "110.00",
+            "Consumo total mensual"
+        ]
+    },
+    {
+        "nombre": "Consulta fuera de capacidades",
+        "cliente_id": 3,
+        "mensajes": [
+            "¿Puedes reservarme un hotel?"
+        ],
+        "contiene": [
+            "esta simulación"
+        ],
+        "no_contiene": [
+            "registrado correctamente",
+            "reserva confirmada"
+        ]
+    },
+    {
+        "nombre": "Preparacion de borrador ficticio",
+        "cliente_id": 3,
+        "mensajes": [
+            "simular borrador"
+        ],
+        "contiene": [
+            "borrador",
+            "no se ha registrado"
+        ],
+        "no_contiene": [
+            "Tu reclamo fue registrado correctamente",
+            "número de solicitud"
+        ]
+    }
+]
+
+
+def evaluar_ampliados():
+    return [
+        evaluar_escenario(escenario)
+        for escenario in ESCENARIOS_AMPLIADOS
+    ]
+
+
+def evaluar_suite_completa():
+    return evaluar_todos() + evaluar_ampliados()

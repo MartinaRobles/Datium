@@ -2,6 +2,9 @@
 import json
 import unicodedata
 
+from modules.dialogue_followups_v2 import (
+    resolver_seguimiento
+)
 from modules.structured_consumption_v2 import (
     presentar_consumo
 )
@@ -187,6 +190,38 @@ class ModeloMultiturnoSimulado:
                         "definida para ese resultado."
                     )
 
+            # Solo podemos ofrecer una aclaración
+            # después de obtener una comparación
+            # mensual autorizada y correcta.
+            if (
+                datos.get("ok") is True
+                and datos.get("herramienta")
+                == "consultar_comparacion_consumo"
+                and contexto.get(
+                    "metrica_solicitada"
+                ) == "general"
+                and contexto.get(
+                    "v2_tool_borrador"
+                ) is None
+                and contexto.get(
+                    "flujo_reclamo"
+                ) is None
+                and contexto.get(
+                    "borrador_interfaz"
+                ) is None
+            ):
+                contexto["oferta_pendiente"] = (
+                    "promedio_diario"
+                )
+
+                mensaje += (
+                    "\n\nSi quieres, puedo mostrarte "
+                    "solo el promedio diario."
+                )
+
+            else:
+                contexto["oferta_pendiente"] = None
+
             return {
                 "output": [{
                     "type": "message",
@@ -197,6 +232,25 @@ class ModeloMultiturnoSimulado:
             }
 
         # PRIMERA FASE: decidir herramienta.
+
+        # Resolver expresiones equivalentes
+        # y confirmaciones contextuales.
+        mensaje_interpretado, uso_oferta = (
+            resolver_seguimiento(
+                usuarios[-1]["content"],
+                contexto
+            )
+        )
+
+        texto = normalizar(
+            mensaje_interpretado
+        )
+
+        # La oferta es de un solo uso:
+        # cualquier nueva intervención la
+        # consume o la descarta.
+        contexto["oferta_pendiente"] = None
+
         if any(x in texto for x in (
             "deuda", "cuanto debo",
             "boleta", "factura"
@@ -236,6 +290,7 @@ class ModeloMultiturnoSimulado:
             tema = "solicitudes"
             metrica = "general"
 
+        
         else:
             mensaje = (
                 "En esta simulación puedo consultar "
@@ -244,6 +299,46 @@ class ModeloMultiturnoSimulado:
                 "un borrador ficticio con la frase "
                 "'simular borrador'."
             )
+
+            # Una pregunta sin herramienta no
+            # debe conservar ofertas anteriores.
+            contexto["oferta_pendiente"] = None
+
+            return {
+                "output": [{
+                    "type": "message",
+                    "role": "assistant",
+                    "content": mensaje
+                }],
+                "output_text": mensaje
+            }
+
+
+            # Ofrecer un seguimiento únicamente
+            # después de una consulta mensual
+            # completada correctamente.
+            if (
+                datos.get("ok") is True
+                and datos.get("herramienta")
+                == "consultar_comparacion_consumo"
+                and contexto.get(
+                    "metrica_solicitada"
+                ) == "general"
+            ):
+                contexto["oferta_pendiente"] = (
+                    "promedio_diario"
+                )
+
+                mensaje += (
+                    "\n\nSi quieres, puedo mostrarte "
+                    "solo el promedio diario."
+                )
+
+            else:
+                # No conservamos ofertas después
+                # de otras consultas o errores.
+                contexto["oferta_pendiente"] = None
+
             return {
                 "output": [{
                     "type": "message",
