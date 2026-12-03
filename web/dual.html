@@ -1,0 +1,131 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+
+  <title>AquaIA — Comparación de motores</title>
+
+  <link rel="stylesheet" href="/demo.css">
+  <script src="/dual.js" defer></script>
+</head>
+
+<body>
+  <main class="app">
+
+    <header class="header">
+      <div class="logo">💧</div>
+
+      <div>
+        <h1>AquaIA</h1>
+        <p>Laboratorio de motores conversacionales</p>
+      </div>
+
+      <span class="mode">100% OFFLINE</span>
+    </header>
+
+    <section class="notice">
+      <strong>Cliente Demo 03</strong>
+      <p>
+        Comparación con datos sintéticos.
+        Ningún modo utiliza OpenAI real.
+        No ingreses información personal.
+      </p>
+    </section>
+
+    <section class="chat">
+
+      <h2>Selecciona un motor</h2>
+
+      <div class="quick-actions">
+        <button
+          id="mode-offline"
+          type="button"
+          aria-pressed="true">
+          💧 Motor offline
+        </button>
+
+        <button
+          id="mode-mock"
+          type="button"
+          aria-pressed="false">
+          🧪 SDK Mock
+        </button>
+      </div>
+
+      <p id="mode-description" class="status">
+        Motor actual de AquaIA con memoria
+        y respuestas estructuradas.
+      </p>
+
+      <div
+        id="messages"
+        class="messages"
+        aria-live="polite">
+      </div>
+
+      <div class="quick-actions">
+        <button
+          type="button"
+          data-question="¿Cuánto debo?">
+          💳 Deuda
+        </button>
+
+        <button
+          type="button"
+          data-question="¿Cómo cambió mi consumo mensual?">
+          📊 Consumo
+        </button>
+
+        <button
+          type="button"
+          data-question="¿Cuánto debo y cómo cambió mi consumo?">
+          🔀 Consulta combinada
+        </button>
+
+        <button
+          type="button"
+          data-question="¿Cómo va mi último reclamo?">
+          📋 Reclamo
+        </button>
+      </div>
+
+      <form id="dual-form" class="composer">
+        <input
+          id="dual-input"
+          type="text"
+          maxlength="2000"
+          autocomplete="off"
+          placeholder="Escribe tu consulta..."
+          aria-label="Mensaje para AquaIA"
+          required
+        >
+
+        <button
+          id="dual-send"
+          type="submit">
+          Enviar
+        </button>
+      </form>
+
+      <p id="dual-status" class="status"
+         role="status"></p>
+
+      <details>
+        <summary>Herramientas utilizadas</summary>
+        <ul id="tool-events"></ul>
+      </details>
+
+    </section>
+
+    <footer>
+      Prototipo local. Sin OpenAI real,
+      sin SQLite principal y sin datos
+      personales de clientes.
+    </footer>
+
+  </main>
+</body>
+</html>
