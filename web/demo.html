@@ -1,0 +1,82 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+  <title>AquaIA — Demostración</title>
+  <link rel="stylesheet" href="/demo.css">
+  <script src="/demo.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="logo">💧</div>
+      <div>
+        <h1>AquaIA</h1>
+        <p>Asistente de atención al cliente</p>
+      </div>
+      <span class="mode">DEMO LOCAL</span>
+    </header>
+
+    <section class="notice">
+      <strong>Demostración con datos ficticios</strong>
+      <p>
+        Cliente Demo 03 · OpenAI desactivado.
+        No ingreses información personal real.
+      </p>
+    </section>
+
+    <section class="chat" aria-label="Conversación">
+      <div id="messages" class="messages"
+           aria-live="polite">
+        <div class="bubble assistant">
+          ¡Hola! Soy AquaIA. 💧
+          Puedo ayudarte con deuda, consumo
+          y seguimiento ficticios.
+        </div>
+      </div>
+
+      <div class="quick-actions">
+        <button type="button" data-question="¿Cuánto debo?">
+          💳 Mi deuda
+        </button>
+        <button type="button"
+          data-question="¿Cómo cambió mi consumo mensual?">
+          📊 Consumo
+        </button>
+        <button type="button"
+          data-question="¿Y el promedio diario?">
+          💧 Promedio diario
+        </button>
+        <button type="button"
+          data-question="¿Cómo va mi último reclamo?">
+          📋 Mi reclamo
+        </button>
+      </div>
+
+      <form id="chat-form" class="composer">
+        <input
+          id="message-input"
+          type="text"
+          maxlength="2000"
+          autocomplete="off"
+          placeholder="Escribe tu consulta..."
+          aria-label="Mensaje para AquaIA"
+          required
+        >
+        <button id="send-button" type="submit">
+          Enviar
+        </button>
+      </form>
+      <p id="status" class="status" role="status"></p>
+    </section>
+
+    <footer>
+      Prototipo local. Sin acceso a sistemas
+      de clientes reales.
+    </footer>
+  </main>
+</body>
+</html>
