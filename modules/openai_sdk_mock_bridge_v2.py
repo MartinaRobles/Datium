@@ -1,6 +1,16 @@
 
 import copy
 import json
+
+from modules.evidence_guard_v2 import (
+    controlar_respuesta_sin_evidencia
+)
+from modules.verified_responses_v2 import (
+    ResultadoNoVerificable,
+    redactar_resultado_verificado,
+    verificar_texto_sin_herramientas
+)
+
 from unittest.mock import Mock
 
 from modules.openai_gateway_v2 import (
@@ -118,6 +128,9 @@ class PuenteSDKMockV2:
         # Resultados limitados, sin datos
         # privados ni argumentos del modelo.
         self.eventos = []
+        # Resultados validos del turno actual.
+        # No se conservan entre conversaciones.
+        resultados_verificados = []
 
         # Límite de respuestas del modelo
         # durante un mismo turno.
@@ -160,6 +173,7 @@ class PuenteSDKMockV2:
                     "output_text",
                     None
                 )
+                
 
                 if (
                     not isinstance(texto, str)
@@ -168,6 +182,56 @@ class PuenteSDKMockV2:
                     raise ErrorPuenteSDK(
                         "Respuesta final inválida."
                     )
+                
+                try:
+                    
+                    if resultados_verificados:
+
+                        # La respuesta se construye
+                        # exclusivamente con datos
+                        # autorizados del backend.
+                        texto = (
+                            redactar_resultado_verificado(
+                                resultados_verificados,
+                                cliente_id_esperado=(
+                                    self.cliente_id
+                                )
+                            )
+                        )
+
+                    else:
+
+                        # Primera proteccion:
+                        # respuestas operacionales
+                        # falsas conocidas.
+                        texto = (
+                            verificar_texto_sin_herramientas(
+                                texto
+                            )
+                        )
+
+                        # Segunda proteccion:
+                        # impedir afirmaciones sobre
+                        # datos privados si no hubo
+                        # resultados de herramientas.
+                        control = (
+                            controlar_respuesta_sin_evidencia(
+                                mensaje_usuario=mensaje,
+                                texto_modelo=texto
+                            )
+                        )
+
+                        texto = control["respuesta"]
+
+
+                except ResultadoNoVerificable:
+                    texto = (
+                        "No pude verificar los datos "
+                        "de esta respuesta. "
+                        "No mostraré importes ni "
+                        "estados sin confirmar."
+                    )
+
 
                 self.historial.extend([
                     {
@@ -278,6 +342,15 @@ class PuenteSDKMockV2:
                         "ningún registro mediante "
                         "esa operación."
                     )
+                
+                # Conservar solo resultados que
+                # el dispatcher considero validos.
+                # No se escriben en logs.
+                resultados_verificados.append({
+                    "nombre": nombre,
+                    "datos": datos
+                })
+
 
                 solicitud["input"].append({
                     "type": "function_call_output",
