@@ -33,7 +33,6 @@ jobs:
         run: python -m unittest discover -s tests -p "test_real_conversation_v2.py" -v
       - name: Install demo and SDK test dependencies
         run: python -m pip install "openai>=2.0" waitress
-      - name: Inventory full test suite (diagnostic; no API calls)
-        continue-on-error: true
+      - name: Full regression suite (required; no API calls)
         run: |
           python -m unittest discover -s tests -p "test_*.py" -v
