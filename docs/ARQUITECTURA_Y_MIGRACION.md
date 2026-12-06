@@ -54,8 +54,9 @@ La ejecución real no forma parte del despliegue web. Solo para una prueba
 manual autorizada se necesitarían `OPENAI_API_KEY`,
 `AQUAIA_REAL_CHAT_ENABLED=YES`, `AQUAIA_OPENAI_MODE=live` y
 `python probar_chat_openai_real_v2.py --live`, más una frase escrita en la
-terminal. El ensayo actual hace hasta 3 turnos, con hasta **9 peticiones
-al SDK**; una conversación con function calling requiere más de una petición.
+terminal. El ensayo actual ejecuta **un solo turno ficticio**, con hasta **3 peticiones
+al SDK** por el posible uso de herramientas. No equivale a una sola
+petición facturable: function calling puede requerir más de una petición.
 Puede generar cargos. Antes de activarlo, acordar número de solicitudes,
 acceso al modelo y presupuesto. No guardar claves en GitHub, logs ni front-end.
 
