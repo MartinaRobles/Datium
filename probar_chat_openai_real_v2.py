@@ -14,9 +14,7 @@ from modules.real_conversation_v2 import (
 
 CONFIRMACION = "AUTORIZO CHAT REAL AQUAIA"
 PREGUNTAS = (
-    "Hola, ¿qué puedes hacer en esta demostración ficticia?",
-    "¿Cuánto debo en mi cuenta ficticia?",
-    "¿Cómo cambió mi consumo mensual ficticio?",
+    "Hola, soy un usuario ficticio. ¿Qué puedes hacer en esta demostración?",
 )
 
 
@@ -29,7 +27,7 @@ def main(argv=None):
     print("Modelo previsto:", MODELO_REAL)
     print("Cliente de demostracion: 3 (sintetico)")
     print("Preguntas previstas:", len(PREGUNTAS))
-    print("Maximo teorico: 9 solicitudes SDK (3 por turno)")
+    print("Maximo teorico: 3 solicitudes SDK (1 turno)")
     print("No usar para clientes reales ni desde rutas publicas.")
     if not args.live:
         print("MODO REVISION: 0 solicitudes reales. OpenAI sin activar.")
@@ -46,6 +44,7 @@ def main(argv=None):
         return 1
 
     print("Una sesion de prueba puede consumir creditos.")
+    print("NO ejecutar --live sin autorizacion expresa.")
     print("Escribe exactamente:", CONFIRMACION)
     if input("Confirmacion: ").strip() != CONFIRMACION:
         print("Cancelado. Ninguna peticion realizada.")
