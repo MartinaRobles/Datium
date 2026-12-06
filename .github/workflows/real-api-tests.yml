@@ -31,3 +31,7 @@ jobs:
         run: python -m py_compile modules/real_conversation_v2.py tests/test_real_conversation_v2.py
       - name: New conversational API tests (mock only)
         run: python -m unittest discover -s tests -p "test_real_conversation_v2.py" -v
+      - name: Inventory full test suite (diagnostic; no API calls)
+        continue-on-error: true
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
