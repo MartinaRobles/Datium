@@ -1,1 +1,30 @@
 .streamlit/secrets.toml
+
+# Credenciales y configuracion local
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Datos locales y bases de datos
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Registros
+*.log
+logs/
+
+# Archivos temporales
+.DS_Store
+Thumbs.db

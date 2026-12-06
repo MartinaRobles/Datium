@@ -1,4 +1,5 @@
 
+import binascii
 import base64
 import hmac
 import io
@@ -228,7 +229,12 @@ class WebAquaIASegura:
                 hmac.compare_digest(nombre, "demo")
                 and hmac.compare_digest(clave, self.password)
             )
-        except (ValueError, UnicodeError, TypeError):
+        except (
+            ValueError,
+            UnicodeError,
+            TypeError,
+            binascii.Error
+        ):
             return False
 
     def _cookie(self, identificador):
