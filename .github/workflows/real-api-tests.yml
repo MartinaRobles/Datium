@@ -1,0 +1,33 @@
+name: AquaIA real API foundation tests
+
+on:
+  pull_request:
+    paths:
+      - "modules/real_conversation_v2.py"
+      - "tests/test_real_conversation_v2.py"
+      - "modules/unified_tools_v2.py"
+      - "modules/verified_responses_v2.py"
+      - "modules/evidence_guard_v2.py"
+      - ".github/workflows/real-api-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  safe-offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AQUAIA_OPENAI_MODE: disabled
+      AQUAIA_REAL_CHAT_ENABLED: "NO"
+      AQUAIA_ENABLE_REAL_TEST: "NO"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify Python test syntax
+        run: python -m py_compile modules/real_conversation_v2.py tests/test_real_conversation_v2.py
+      - name: New conversational API tests (mock only)
+        run: python -m unittest discover -s tests -p "test_real_conversation_v2.py" -v
