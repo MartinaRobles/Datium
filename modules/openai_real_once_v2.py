@@ -48,6 +48,34 @@ def construir_solicitud():
     }
 
 
+
+def clasificar_error_sdk(error):
+    """Clasifica sin imprimir mensajes, headers, clave ni URLs de excepciones."""
+    codigo = getattr(error, "status_code", None)
+    if codigo in (401, 403):
+        return "autenticacion_o_permisos"
+    if codigo == 429:
+        return "limite_o_cuota"
+    if codigo in (400, 404, 422):
+        return "solicitud_o_modelo_no_admitido"
+    if isinstance(codigo, int) and codigo >= 500:
+        return "servicio_no_disponible"
+
+    # El SDK envuelve errores HTTP bajo estas clases. No leer str(error).
+    nombres = {cls.__name__ for cls in type(error).__mro__}
+    if "APITimeoutError" in nombres or "TimeoutException" in nombres:
+        return "tiempo_de_espera_agotado"
+    if "APIConnectionError" in nombres or "ConnectError" in nombres:
+        return "conexion_tls_proxy_o_dns"
+    if "APIResponseValidationError" in nombres:
+        return "respuesta_sdk_invalida"
+    if "ImportError" in nombres or "ModuleNotFoundError" in nombres:
+        return "dependencia_sdk_faltante"
+    if "TypeError" in nombres or "ValueError" in nombres:
+        return "configuracion_o_compatibilidad_sdk"
+    return "error_de_conexion_o_sdk"
+
+
 class EjecutorUnaLlamada:
 
     def __init__(self):
@@ -196,25 +224,11 @@ class EjecutorUnaLlamada:
             }
 
         except Exception as error:
-            # No mostrar excepciones completas
-            # porque pueden contener detalles
-            # internos de la solicitud.
-            codigo = getattr(
-                error, "status_code", None
-            )
-
-            if codigo in (401, 403):
-                motivo = "autenticacion_o_permisos"
-            elif codigo == 429:
-                motivo = "limite_o_cuota"
-            elif codigo in (500, 502, 503, 504):
-                motivo = "servicio_no_disponible"
-            else:
-                motivo = "error_de_conexion_o_sdk"
-
+            # Nunca exponer str(error): podria contener credenciales,
+            # parametros o URLs internas.
             return {
                 "correcto": False,
-                "motivo": motivo,
+                "motivo": clasificar_error_sdk(error),
                 "texto": None
             }
 
